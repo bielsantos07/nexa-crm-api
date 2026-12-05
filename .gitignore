@@ -1,0 +1,14 @@
+/target/
+/out/
+*.class
+/data/
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+log.txt
+.env
+.env.*
+/.idea/
+*.iml
+/.vscode/
