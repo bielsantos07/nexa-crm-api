@@ -132,6 +132,20 @@ Para atualizar o status, envie ao `PATCH` um corpo como `{ "status": "EM_CONTATO
 
 A progressão é `NOVO → EM_CONTATO → QUALIFICADO → PROPOSTA → NEGOCIACAO → GANHO`. Qualquer estágio aberto pode ir diretamente para `PERDIDO`. Repetições, retrocessos, saltos e mudanças a partir de `GANHO` ou `PERDIDO` retornam 409. Use o `PATCH` de status para transições, pois o `PUT` atualiza os demais campos.
 
+## Meus retornos
+
+Cada conta tem sua agenda no SQLite. O vendedor agenda retornos para suas oportunidades, e o administrador pode vincular os seus a qualquer oportunidade aberta. A edição é permitida enquanto o retorno estiver pendente e a oportunidade estiver aberta. Pedidos de escrita usam o mesmo cabeçalho CSRF das outras rotas.
+
+| Método | Rota | Sucesso |
+| --- | --- | --- |
+| GET | `/retornos` | 200 com a agenda da conta atual |
+| POST | `/retornos` | 201 com retorno agendado |
+| PUT | `/retornos/{id}` | 200 com retorno atualizado |
+| PATCH | `/retornos/{id}/concluir` | 200 com a data de conclusão registrada pelo servidor |
+| POST | `/retornos/importacao` | 200 com o retorno importado ou já existente com o mesmo ID na conta |
+
+Cadastro e edição recebem `oportunidadeId`, `data` em `AAAA-MM-DD` e `acao` de até 160 caracteres. As respostas acrescentam `id` (UUID) e `concluidoEm` (ISO 8601 em UTC ou `null`). Concluir duas vezes preserva a primeira data de conclusão. A importação da agenda antiga recebe `usuarioId`, `id`, `entrada` com os campos de cadastro e `concluidoEm` opcional.
+
 ## Fotos e anexos
 
 Ambos os perfis têm acesso aos arquivos dos clientes que podem consultar. Envie uma parte chamada `arquivo` em `multipart/form-data`. Com `FormData`, deixe o navegador definir `Content-Type` com o separador apropriado. Inclua o cabeçalho CSRF nos envios e nas remoções.

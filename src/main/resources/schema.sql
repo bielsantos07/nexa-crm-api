@@ -31,6 +31,18 @@ CREATE TABLE IF NOT EXISTS oportunidades (
 CREATE INDEX IF NOT EXISTS idx_oportunidades_cliente ON oportunidades(cliente_id);
 CREATE INDEX IF NOT EXISTS idx_oportunidades_vendedor ON oportunidades(vendedor_id);
 
+CREATE TABLE IF NOT EXISTS retornos (
+    usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    oportunidade_id INTEGER NOT NULL REFERENCES oportunidades(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    acao TEXT NOT NULL CHECK (length(acao) BETWEEN 1 AND 160),
+    concluido_em TEXT,
+    PRIMARY KEY (usuario_id, id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_retornos_oportunidade ON retornos(oportunidade_id);
+
 CREATE TABLE IF NOT EXISTS fotos (
     cliente_id INTEGER PRIMARY KEY REFERENCES clientes(id) ON DELETE CASCADE,
     tipo TEXT NOT NULL,

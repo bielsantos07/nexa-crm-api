@@ -206,6 +206,62 @@ class NexaCrmIntegrationTest {
             .doesNotContain(SENHA);
     }
 
+    @Test
+    void persisteRetornosComEscopoPorContaEImportacaoIdempotente() throws Exception {
+        SessaoTeste admin = login(EMAIL_ADMIN);
+        String email = "agenda-vendedor@example.test";
+        long vendedorId = vendedor(admin, email);
+        String outroEmail = "agenda-outra-conta@example.test";
+        vendedor(admin, outroEmail);
+        SessaoTeste comercial = login(email);
+        SessaoTeste outro = login(outroEmail);
+        long clienteId = cliente(admin, "Cliente da agenda");
+        long oportunidadeId = dados(enviar(post("/oportunidades"), comercial, oportunidadeJson(clienteId, null))
+            .andExpect(status().isCreated()).andReturn()).path("id").asLong();
+        var entrada = Map.of("oportunidadeId", oportunidadeId, "data", "2027-02-03", "acao", "Confirmar orçamento");
+
+        mvc.perform(get("/retornos")).andExpect(status().isUnauthorized());
+        enviar(post("/retornos"), outro, entrada).andExpect(status().isNotFound());
+        enviar(post("/retornos"), comercial, Map.of("oportunidadeId", oportunidadeId))
+            .andExpect(status().isBadRequest());
+        String id = dados(enviar(post("/retornos"), comercial, entrada).andExpect(status().isCreated())
+            .andReturn()).path("id").asText();
+        assertThat(jdbc.sql("SELECT acao FROM retornos WHERE id = :id").param("id", id).query(String.class).single())
+            .isEqualTo("Confirmar orçamento");
+
+        for (SessaoTeste sessao : new SessaoTeste[] {admin, outro}) {
+            mvc.perform(get("/retornos").session(sessao.sessao())).andExpect(status().isOk())
+                .andExpect(jsonPath("$.dados").isEmpty());
+            escrever(patch("/retornos/{id}/concluir", id), sessao).andExpect(status().isNotFound());
+        }
+        var editado = Map.of("oportunidadeId", oportunidadeId, "data", "2027-02-04", "acao", "Validar orçamento");
+        enviar(put("/retornos/{id}", id), comercial, editado).andExpect(status().isOk())
+            .andExpect(jsonPath("$.dados.acao").value("Validar orçamento"));
+        String conclusao = dados(escrever(patch("/retornos/{id}/concluir", id), comercial).andExpect(status().isOk())
+            .andReturn()).path("concluidoEm").asText();
+        assertThat(conclusao).isNotBlank();
+        escrever(patch("/retornos/{id}/concluir", id), comercial).andExpect(status().isOk())
+            .andExpect(jsonPath("$.dados.concluidoEm").value(conclusao));
+        enviar(put("/retornos/{id}", id), comercial, entrada).andExpect(status().isConflict());
+
+        String idImportado = UUID.randomUUID().toString();
+        var importacao = Map.of("id", idImportado, "usuarioId", vendedorId, "entrada", entrada,
+            "concluidoEm", "2026-12-01T14:30:00Z");
+        enviar(post("/retornos/importacao"), outro, importacao).andExpect(status().isForbidden());
+        for (int tentativa = 0; tentativa < 2; tentativa++) {
+            enviar(post("/retornos/importacao"), comercial, importacao).andExpect(status().isOk())
+                .andExpect(jsonPath("$.dados.id").value(idImportado))
+                .andExpect(jsonPath("$.dados.concluidoEm").value("2026-12-01T14:30:00Z"));
+        }
+        mvc.perform(get("/retornos").session(comercial.sessao())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.dados.length()").value(2));
+        mudarStatus(oportunidadeId, "PERDIDO", comercial).andExpect(status().isOk());
+        enviar(post("/retornos"), comercial, entrada).andExpect(status().isConflict());
+        escrever(delete("/oportunidades/{id}", oportunidadeId), admin).andExpect(status().isNoContent());
+        assertThat(jdbc.sql("SELECT count(*) FROM retornos WHERE oportunidade_id = :id")
+            .param("id", oportunidadeId).query(Integer.class).single()).isZero();
+    }
+
     private SessaoTeste login(String email) throws Exception {
         SessaoTeste anonimo = obterToken(null);
         String idAntes = anonimo.sessao().getId();
